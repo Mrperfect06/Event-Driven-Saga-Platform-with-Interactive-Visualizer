@@ -1,0 +1,6 @@
+apiVersion: v2
+name: order-platform
+description: A production-grade Helm chart for Event-Driven Order Processing Platform on AWS EKS
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

@@ -1,0 +1,82 @@
+global:
+  environment: production
+  kafkaBootstrapServers: "kafka-cluster-kafka-bootstrap:9092"
+  otelEndpoint: "http://otel-collector:4317"
+  jwt:
+    issuer: "OrderPlatform.ApiGateway"
+    audience: "OrderPlatform.Services"
+
+sqlserver:
+  host: "sqlserver-service"
+  port: 1433
+  databasePassword: "Your_Password123!"
+
+apiGateway:
+  replicaCount: 2
+  image:
+    repository: ghcr.io/yourusername/orderplatform-api-gateway
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+orderService:
+  replicaCount: 2
+  image:
+    repository: ghcr.io/yourusername/orderplatform-order-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+inventoryService:
+  replicaCount: 2
+  image:
+    repository: ghcr.io/yourusername/orderplatform-inventory-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+paymentService:
+  replicaCount: 2
+  image:
+    repository: ghcr.io/yourusername/orderplatform-payment-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+notificationService:
+  replicaCount: 2
+  image:
+    repository: ghcr.io/yourusername/orderplatform-notification-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 500m
+      memory: 64Mi

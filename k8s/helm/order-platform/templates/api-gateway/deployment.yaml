@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "order-platform.fullname" . }}-api-gateway
+  labels:
+    app: api-gateway
+    {{- include "order-platform.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.apiGateway.replicaCount }}
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      containers:
+        - name: api-gateway
+          image: "{{ .Values.apiGateway.image.repository }}:{{ .Values.apiGateway.image.tag }}"
+          imagePullPolicy: {{ .Values.apiGateway.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: "Production"
+            - name: Otel__Endpoint
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: OTEL_ENDPOINT
+            - name: Jwt__Key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-secret
+                  key: JWT_KEY
+            - name: Jwt__Issuer
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: JWT_ISSUER
+            - name: Jwt__Audience
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: JWT_AUDIENCE
+          resources:
+            {{- toYaml .Values.apiGateway.resources | nindent 12 }}

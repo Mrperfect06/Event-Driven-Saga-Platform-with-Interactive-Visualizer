@@ -1,0 +1,64 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+.vs/
+project.lock.json
+*.nuget.props
+*.nuget.targets
+
+## Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+## NuGet
+*.nupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+
+## IDE
+.idea/
+*.swp
+*~
+.vscode/
+*.code-workspace
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Docker
+docker-compose.override.yml
+
+## Environment
+.env.local
+.env.*.local
+*.pfx
+*.pem
+
+## Test Results
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+## Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+## Vercel
+.vercel/
+vercel.json

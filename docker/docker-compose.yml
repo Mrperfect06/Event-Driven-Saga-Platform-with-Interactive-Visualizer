@@ -1,0 +1,213 @@
+version: '3.8'
+
+services:
+  # --- INFRASTRUCTURE ---
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: mssql-db
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=Your_Password123!
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+      - ./init-db.sql:/usr/config/init-db.sql
+      - ./init-db.sh:/usr/config/init-db.sh
+    entrypoint: /bin/bash -c "/usr/config/init-db.sh & /opt/mssql/bin/sqlservr"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/sqlserver-ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      - order-platform
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka-broker
+    ports:
+      - "9092:9092"
+      - "9101:9101"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
+    networks:
+      - order-platform
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8090:8080"
+    environment:
+      DYNAMIC_CONFIG_ENABLED: 'true'
+      KAFKA_CLUSTERS_0_NAME: 'local'
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: 'kafka:29092'
+    depends_on:
+      - kafka
+    networks:
+      - order-platform
+
+  # --- OBSERVABILITY ---
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    networks:
+      - order-platform
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    depends_on:
+      - otel-collector
+    networks:
+      - order-platform
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - order-platform
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+      - "4317"
+    networks:
+      - order-platform
+
+  # --- APPLICATION SERVICES ---
+  api-gateway:
+    image: orderplatform-api-gateway:latest
+    build:
+      context: ../
+      dockerfile: src/Services/ApiGateway/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "5000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Otel__Endpoint=http://otel-collector:4317
+    depends_on:
+      - otel-collector
+    networks:
+      - order-platform
+
+  order-service:
+    image: orderplatform-order-service:latest
+    build:
+      context: ../
+      dockerfile: src/Services/OrderService/Dockerfile
+    container_name: order-service
+    ports:
+      - "5001:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__OrderDb=Server=sqlserver,1433;Database=OrderDb;User Id=sa;Password=Your_Password123!;TrustServerCertificate=True;
+      - Kafka__BootstrapServers=kafka:29092
+      - Otel__Endpoint=http://otel-collector:4317
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    networks:
+      - order-platform
+
+  inventory-service:
+    image: orderplatform-inventory-service:latest
+    build:
+      context: ../
+      dockerfile: src/Services/InventoryService/Dockerfile
+    container_name: inventory-service
+    ports:
+      - "5003:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__InventoryDb=Server=sqlserver,1433;Database=InventoryDb;User Id=sa;Password=Your_Password123!;TrustServerCertificate=True;
+      - Kafka__BootstrapServers=kafka:29092
+      - Otel__Endpoint=http://otel-collector:4317
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    networks:
+      - order-platform
+
+  payment-service:
+    image: orderplatform-payment-service:latest
+    build:
+      context: ../
+      dockerfile: src/Services/PaymentService/Dockerfile
+    container_name: payment-service
+    ports:
+      - "5002:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__PaymentDb=Server=sqlserver,1433;Database=PaymentDb;User Id=sa;Password=Your_Password123!;TrustServerCertificate=True;
+      - Kafka__BootstrapServers=kafka:29092
+      - Otel__Endpoint=http://otel-collector:4317
+      - PaymentSettings__FailureRatePercent=20
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    networks:
+      - order-platform
+
+  notification-service:
+    image: orderplatform-notification-service:latest
+    build:
+      context: ../
+      dockerfile: src/Services/NotificationService/Dockerfile
+    container_name: notification-service
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Kafka__BootstrapServers=kafka:29092
+      - Otel__Endpoint=http://otel-collector:4317
+    depends_on:
+      kafka:
+        condition: service_started
+    networks:
+      - order-platform
+
+networks:
+  order-platform:
+    driver: bridge
+
+volumes:
+  sqlserver-data:

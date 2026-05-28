@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏛️ Kafka Saga Choreography Interactive Visualizer</title>
+    <!-- Google Fonts: Outfit & Space Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Premium Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-dark: #070b19;
+            --bg-card: rgba(13, 20, 38, 0.6);
+            --bg-card-hover: rgba(20, 32, 60, 0.85);
+            --border-glow: rgba(0, 242, 254, 0.15);
+            --border-glow-active: rgba(0, 242, 254, 0.5);
+            
+            --clr-cyan: #00f2fe;
+            --clr-blue: #4facfe;
+            --clr-purple: #b927fc;
+            --clr-green: #00ff87;
+            --clr-red: #ff3366;
+            --clr-yellow: #f1c40f;
+            --clr-text-main: #f1f5f9;
+            --clr-text-muted: #94a3b8;
+            --clr-terminal-bg: #030712;
+            
+            --shadow-cyan: 0 0 15px rgba(0, 242, 254, 0.4);
+            --shadow-purple: 0 0 15px rgba(185, 39, 252, 0.4);
+            --shadow-green: 0 0 15px rgba(0, 255, 135, 0.4);
+            --shadow-red: 0 0 15px rgba(255, 51, 102, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(0, 242, 254, 0.3) rgba(7, 11, 25, 0.5);
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--clr-text-main);
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(79, 172, 254, 0.08) 0px, transparent 50%),
+                radial-gradient(at 50% 0%, rgba(185, 39, 252, 0.05) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(0, 242, 254, 0.05) 0px, transparent 50%);
+            background-attachment: fixed;
+            min-height: 100vh;
+        }
+
+        /* Custom Scrollbar Styles */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(7, 11, 25, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 242, 254, 0.3);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 242, 254, 0.6);
+        }
+
+        /* Layout Structure */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+            padding: 16px;
+            gap: 16px;
+        }
+
+        /* Top Header Bar */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            padding: 12px 24px;
+            border-radius: 12px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+
+        .header-logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-logo i {
+            font-size: 24px;
+            background: linear-gradient(135deg, var(--clr-cyan), var(--clr-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 5px rgba(0, 242, 254, 0.5));
+        }
+
+        .header-logo h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .header-logo span {
+            font-size: 11px;
+            background: rgba(0, 242, 254, 0.1);
+            color: var(--clr-cyan);
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .system-status {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            font-size: 12px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--clr-text-muted);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--clr-green);
+            box-shadow: var(--shadow-green);
+        }
+
+        .status-dot.pulsing {
+            animation: pulse-green 1.5s infinite alternate;
+        }
+
+        @keyframes pulse-green {
+            0% { transform: scale(1); box-shadow: 0 0 2px rgba(0, 255, 135, 0.4); }
+            100% { transform: scale(1.3); box-shadow: 0 0 10px rgba(0, 255, 135, 0.8); }
+        }
+
+        /* Workspace Grid */
+        .workspace {
+            display: grid;
+            grid-template-columns: 350px 1fr 400px;
+            flex-grow: 1;
+            gap: 16px;
+            min-height: 0; /* Ensures children height bounds work */
+        }
+
+        /* Common Panel Cards */
+        .panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            backdrop-filter: blur(12px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            transition: border-color 0.3s ease;
+        }
+
+        .panel-header {
+            padding: 14px 20px;
+            border-bottom: 1px solid rgba(0, 242, 254, 0.1);
+            background: rgba(13, 20, 38, 0.4);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--clr-text-main);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .panel-title i {
+            color: var(--clr-cyan);
+        }
+
+        .panel-body {
+            padding: 16px;
+            overflow-y: auto;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* Simulation Controls Panel (Left Panel) */
+        .simulation-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sim-btn {
+            width: 100%;
+            background: rgba(13, 20, 38, 0.8);
+            border: 1px solid rgba(0, 242, 254, 0.2);
+            color: var(--clr-text-main);
+            padding: 12px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            font-family: 'Inter', sans-serif;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .sim-btn:hover {
+            background: rgba(0, 242, 254, 0.08);
+            border-color: var(--clr-cyan);
+            box-shadow: 0 0 10px rgba(0, 242, 254, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .sim-btn.success-path:hover {
+            background: rgba(0, 255, 135, 0.08);
+            border-color: var(--clr-green);
+            box-shadow: 0 0 10px rgba(0, 255, 135, 0.2);
+        }
+        .sim-btn.fail-payment:hover {
+            background: rgba(255, 51, 102, 0.08);
+            border-color: var(--clr-red);
+            box-shadow: 0 0 10px rgba(255, 51, 102, 0.2);
+        }
+        .sim-btn.fail-stock:hover {
+            background: rgba(241, 196, 15, 0.08);
+            border-color: var(--clr-yellow);
+            box-shadow: 0 0 10px rgba(241, 196, 15, 0.2);
+        }
+
+        .sim-btn i.btn-arrow {
+            transition: transform 0.3s;
+        }
+        .sim-btn:hover i.btn-arrow {
+            transform: translateX(4px);
+        }
+
+        .btn-tag {
+            font-size: 9px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+        .success-path .btn-tag { background: rgba(0, 255, 135, 0.15); color: var(--clr-green); border: 1px solid rgba(0, 255, 135, 0.3); }
+        .fail-payment .btn-tag { background: rgba(255, 51, 102, 0.15); color: var(--clr-red); border: 1px solid rgba(255, 51, 102, 0.3); }
+        .fail-stock .btn-tag { background: rgba(241, 196, 15, 0.15); color: var(--clr-yellow); border: 1px solid rgba(241, 196, 15, 0.3); }
+
+        /* Simulated DB Monitor states */
+        .db-state-monitor {
+            margin-top: auto;
+            border-top: 1px solid rgba(0, 242, 254, 0.1);
+            padding-top: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .db-card {
+            background: rgba(7, 11, 25, 0.6);
+            border: 1px solid rgba(0, 242, 254, 0.1);
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 11px;
+            font-family: 'Space Mono', monospace;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
+        }
+
+        .db-card-header {
+            display: flex;
+            justify-content: space-between;
+            color: var(--clr-cyan);
+            font-weight: bold;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid rgba(0, 242, 254, 0.1);
+            padding-bottom: 4px;
+        }
+
+        .db-field {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .db-val {
+            color: var(--clr-text-main);
+        }
+        .db-val.val-green { color: var(--clr-green); }
+        .db-val.val-red { color: var(--clr-red); }
+        .db-val.val-yellow { color: var(--clr-yellow); }
+
+        /* Central Architecture Viewport (Center Panel) */
+        .viewport-panel {
+            position: relative;
+            background: #040813;
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .canvas-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* SVG Flow Overlay Canvas */
+        .svg-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .network-link {
+            stroke: rgba(0, 242, 254, 0.08);
+            stroke-width: 2;
+            fill: none;
+            transition: stroke 0.3s;
+        }
+
+        .network-link.active {
+            stroke: rgba(0, 242, 254, 0.35);
+        }
+
+        /* Flow pulse animations */
+        .pulse-dot {
+            fill: var(--clr-cyan);
+            filter: drop-shadow(0 0 6px var(--clr-cyan));
+            opacity: 0;
+        }
+
+        .pulse-dot.animating {
+            animation: stroke-pulse 2.2s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+
+        @keyframes stroke-pulse {
+            0% {
+                offset-distance: 0%;
+                opacity: 1;
+                r: 5px;
+            }
+            85% {
+                opacity: 1;
+            }
+            100% {
+                offset-distance: 100%;
+                opacity: 0;
+                r: 4px;
+            }
+        }
+
+        /* Architecture Nodes Grid Layout */
+        .nodes-layer {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            display: grid;
+            grid-template-columns: 120px 1fr 180px 1fr 120px;
+            grid-template-rows: 1fr 1fr 1.5fr 1.2fr;
+            padding: 16px;
+            box-sizing: border-box;
+            align-items: center;
+            justify-items: center;
+        }
+
+        .node {
+            position: relative;
+            width: 115px;
+            padding: 10px 6px;
+            border-radius: 12px;
+            background: rgba(13, 20, 38, 0.85);
+            border: 1px solid var(--border-glow);
+            backdrop-filter: blur(8px);
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            user-select: none;
+            word-wrap: break-word;
+        }
+
+        .node:hover {
+            border-color: var(--clr-cyan);
+            box-shadow: var(--shadow-cyan);
+            transform: scale(1.05) translateY(-2px);
+        }
+
+        .node i.node-icon {
+            font-size: 20px;
+            margin-bottom: 6px;
+            background: linear-gradient(135deg, var(--clr-cyan), var(--clr-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .node-name {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            margin-bottom: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Allow wrap specifically for long names if needed, but flex grid avoids overlap */
+        #node-notification .node-name {
+            white-space: normal;
+            font-size: 9.5px;
+            line-height: 1.2;
+        }
+
+        .node-port {
+            font-family: 'Space Mono', monospace;
+            font-size: 8px;
+            color: var(--clr-cyan);
+            opacity: 0.8;
+        }
+
+        .node.active {
+            border-color: var(--clr-green) !important;
+            box-shadow: var(--shadow-green) !important;
+            background: rgba(0, 255, 135, 0.05);
+        }
+
+        .node.error {
+            border-color: var(--clr-red) !important;
+            box-shadow: var(--shadow-red) !important;
+            background: rgba(255, 51, 102, 0.05);
+        }
+
+        .node.compensating {
+            border-color: var(--clr-yellow) !important;
+            box-shadow: var(--shadow-red) !important;
+            background: rgba(241, 196, 15, 0.05);
+            animation: pulse-yellow-border 1.5s infinite alternate;
+        }
+
+        @keyframes pulse-yellow-border {
+            0% { border-color: rgba(241, 196, 15, 0.4); }
+            100% { border-color: rgba(241, 196, 15, 1); }
+        }
+
+        /* Database attachment bubbles */
+        .db-bubble {
+            position: absolute;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: rgba(7, 11, 25, 0.95);
+            border: 1px solid var(--border-glow);
+            color: var(--clr-blue);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 11px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            transition: all 0.3s;
+            bottom: -8px;
+            left: -8px;
+        }
+        .node:hover .db-bubble {
+            border-color: var(--clr-cyan);
+            color: var(--clr-cyan);
+            box-shadow: 0 0 8px rgba(0, 242, 254, 0.4);
+        }
+
+        /* Grid Alignment overrides for Nodes */
+        #node-client       { grid-row: 1; grid-column: 1; }
+        #node-gateway      { grid-row: 2; grid-column: 1; }
+        #node-order        { grid-row: 3; grid-column: 1; }
+        #node-inventory    { grid-row: 4; grid-column: 2; }
+        #node-payment      { grid-row: 4; grid-column: 4; }
+        #node-notification { grid-row: 3; grid-column: 5; }
+        #node-otel         { grid-row: 1; grid-column: 3; }
+        #node-jaeger       { grid-row: 1; grid-column: 5; }
+
+        /* Kafka Event Bus Box (Center Grid) */
+        .kafka-broker-box {
+            grid-row: 3;
+            grid-column: 2 / span 3;
+            width: 90%;
+            height: 90%;
+            position: relative;
+            background: rgba(185, 39, 252, 0.05);
+            border: 1.5px dashed rgba(185, 39, 252, 0.3);
+            border-radius: 16px;
+            box-shadow: inset 0 0 20px rgba(185, 39, 252, 0.05);
+            padding: 10px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            z-index: 1;
+            align-self: center;
+            justify-self: center;
+        }
+
+        .kafka-broker-box:hover {
+            border-color: var(--clr-purple);
+            box-shadow: inset 0 0 30px rgba(185, 39, 252, 0.15), 0 0 15px rgba(185, 39, 252, 0.1);
+        }
+
+        .kafka-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--clr-purple);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .kafka-queues {
+            display: grid;
+            grid-template-rows: repeat(4, 1fr);
+            height: calc(100% - 20px);
+            gap: 4px;
+        }
+
+        .kafka-queue {
+            background: rgba(7, 11, 25, 0.85);
+            border: 1px solid rgba(185, 39, 252, 0.2);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 10px;
+            font-family: 'Space Mono', monospace;
+            font-size: 8px;
+            color: var(--clr-text-muted);
+            transition: all 0.3s;
+        }
+
+        .kafka-queue.active {
+            border-color: var(--clr-purple);
+            box-shadow: 0 0 10px rgba(185, 39, 252, 0.3);
+            background: rgba(185, 39, 252, 0.1);
+            color: var(--clr-text-main);
+        }
+
+        .kafka-queue span.topic-partitions {
+            color: var(--clr-purple);
+            font-size: 7px;
+            opacity: 0.8;
+        }
+
+        /* Right Panel Tabs Container */
+        .tabs-header {
+            display: flex;
+            border-bottom: 1px solid rgba(0, 242, 254, 0.1);
+            background: rgba(13, 20, 38, 0.4);
+        }
+
+        .tab-btn {
+            flex: 1;
+            background: none;
+            border: none;
+            color: var(--clr-text-muted);
+            padding: 14px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+            border-bottom: 2px solid transparent;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .tab-btn.active {
+            color: var(--clr-cyan);
+            border-bottom-color: var(--clr-cyan);
+            background: rgba(0, 242, 254, 0.03);
+            text-shadow: 0 0 8px rgba(0, 242, 254, 0.3);
+        }
+
+        .tab-content {
+            display: none;
+            flex-grow: 1;
+            min-height: 0;
+        }
+
+        .tab-content.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Event Terminal Log (Right Panel Tab 1) */
+        .terminal-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            background: var(--clr-terminal-bg);
+            padding: 12px;
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            position: relative;
+        }
+
+        .terminal-header-mini {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--clr-text-muted);
+            font-size: 9px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 6px;
+            margin-bottom: 8px;
+        }
+
+        .terminal-logs {
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 4px;
+        }
+
+        .log-entry {
+            border-left: 2px solid var(--clr-cyan);
+            padding-left: 10px;
+            animation: fade-in-up 0.3s ease forwards;
+        }
+
+        .log-entry.success { border-left-color: var(--clr-green); }
+        .log-entry.error { border-left-color: var(--clr-red); }
+        .log-entry.compensate { border-left-color: var(--clr-yellow); }
+        .log-entry.broker { border-left-color: var(--clr-purple); }
+
+        .log-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+            color: var(--clr-text-muted);
+            margin-bottom: 4px;
+        }
+
+        .log-time { color: var(--clr-cyan); }
+        .log-meta.broker-meta .log-time { color: var(--clr-purple); }
+        
+        .log-msg {
+            color: var(--clr-text-main);
+            word-break: break-all;
+            line-height: 1.4;
+        }
+
+        .log-json {
+            margin-top: 4px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+            padding: 6px;
+            color: #d1d5db;
+            white-space: pre-wrap;
+            font-size: 9.5px;
+            overflow-x: auto;
+        }
+
+        @keyframes fade-in-up {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Jaeger Distributed Tracing View (Right Panel Tab 2) */
+        .jaeger-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            padding: 16px;
+            gap: 16px;
+            overflow-y: auto;
+        }
+
+        .trace-meta {
+            background: rgba(7, 11, 25, 0.6);
+            border: 1px solid rgba(0, 242, 254, 0.1);
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 11px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .trace-span-tree {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .span-bar-container {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            position: relative;
+        }
+
+        .span-label {
+            font-size: 9px;
+            font-family: 'Space Mono', monospace;
+            display: flex;
+            justify-content: space-between;
+            color: var(--clr-text-muted);
+            padding: 0 4px;
+        }
+
+        .span-bar-wrapper {
+            height: 18px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .span-bar {
+            height: 100%;
+            border-radius: 4px;
+            transition: all 0.5s ease;
+            display: flex;
+            align-items: center;
+            padding-left: 8px;
+            color: #fff;
+            font-size: 8px;
+            font-weight: bold;
+            font-family: 'Space Mono', monospace;
+            white-space: nowrap;
+        }
+
+        .span-bar.gateway { background: linear-gradient(90deg, #4facfe, #00f2fe); }
+        .span-bar.order { background: linear-gradient(90deg, #10b981, #059669); }
+        .span-bar.inventory { background: linear-gradient(90deg, #f59e0b, #d97706); }
+        .span-bar.payment { background: linear-gradient(90deg, #8b5cf6, #7c3aed); }
+        .span-bar.notification { background: linear-gradient(90deg, #ec4899, #db2777); }
+
+        /* Code & Detail Inspector Drawer */
+        .drawer-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(4, 7, 20, 0.6);
+            backdrop-filter: blur(8px);
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        .drawer-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .drawer {
+            position: fixed;
+            top: 0;
+            right: -600px;
+            width: 550px;
+            height: 100vh;
+            background: rgba(10, 16, 32, 0.95);
+            border-left: 1px solid var(--border-glow);
+            box-shadow: -10px 0 40px rgba(0,0,0,0.8);
+            z-index: 101;
+            transition: right 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+        }
+
+        .drawer.open {
+            right: 0;
+        }
+
+        .drawer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 242, 254, 0.1);
+            padding-bottom: 16px;
+            margin-bottom: 20px;
+        }
+
+        .drawer-title-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .drawer-title-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid var(--border-glow);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: var(--clr-cyan);
+            font-size: 20px;
+        }
+
+        .drawer-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .drawer-subtitle {
+            font-size: 11px;
+            color: var(--clr-text-muted);
+            font-family: 'Space Mono', monospace;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: var(--clr-text-muted);
+            font-size: 20px;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+
+        .close-btn:hover {
+            color: var(--clr-cyan);
+        }
+
+        .drawer-body {
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .drawer-section-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--clr-cyan);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .drawer-section-desc {
+            font-size: 12px;
+            color: var(--clr-text-muted);
+            line-height: 1.5;
+            margin-bottom: 10px;
+        }
+
+        .code-box-wrapper {
+            position: relative;
+        }
+
+        .code-box-tabs {
+            display: flex;
+            gap: 4px;
+            background: rgba(7, 11, 25, 0.8);
+            padding: 4px;
+            border-radius: 8px 8px 0 0;
+            border: 1px solid rgba(0, 242, 254, 0.1);
+            border-bottom: none;
+        }
+
+        .code-tab-btn {
+            background: none;
+            border: none;
+            color: var(--clr-text-muted);
+            padding: 6px 12px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.3s;
+        }
+
+        .code-tab-btn.active {
+            color: var(--clr-cyan);
+            background: rgba(0, 242, 254, 0.08);
+        }
+
+        .code-content-block {
+            display: none;
+            background: var(--clr-terminal-bg);
+            border: 1px solid rgba(0, 242, 254, 0.1);
+            border-radius: 0 0 8px 8px;
+            padding: 14px;
+            font-family: 'Space Mono', monospace;
+            font-size: 10.5px;
+            color: #d1d5db;
+            white-space: pre;
+            overflow-x: auto;
+            max-height: 250px;
+        }
+
+        .code-content-block.active {
+            display: block;
+        }
+
+        .docker-env-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            font-family: 'Space Mono', monospace;
+            background: rgba(7, 11, 25, 0.6);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .docker-env-table th, .docker-env-table td {
+            padding: 8px 12px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        .docker-env-table th {
+            color: var(--clr-cyan);
+            font-weight: bold;
+            font-size: 9px;
+            text-transform: uppercase;
+            background: rgba(0, 242, 254, 0.05);
+        }
+
+        /* SVG overlay position lines coordinates */
+        /* Paths calculated based on absolute nodes positions coordinates */
+        /* Will use dynamic overlay calculations in JS based on actual boundingClientRects */
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <!-- Header -->
+        <header>
+            <div class="header-logo">
+                <i class="fa-solid fa-network-wired"></i>
+                <div>
+                    <h1>Kafka Saga Orchestration Platform</h1>
+                </div>
+                <span>Architecture Visualizer</span>
+            </div>
+            
+            <div class="system-status">
+                <div class="status-item">
+                    <span class="status-dot pulsing"></span>
+                    <span>Broker: Active</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-dot"></span>
+                    <span>SQL Server: Healthy</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-dot" style="background-color: var(--clr-purple); box-shadow: var(--shadow-purple);"></span>
+                    <span>OTel Collector: Listening</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Workspace Grid -->
+        <div class="workspace">
+            
+            <!-- Left Panel: Controls & State -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i class="fa-solid fa-play"></i>
+                        <span>Saga Playground</span>
+                    </div>
+                </div>
+                <div class="panel-body">
+                    <div class="drawer-section-desc" style="margin-bottom: 0;">
+                        Simulate asynchronous events in the choreographed loop. Watch the events propagate and DB states update.
+                    </div>
+                    
+                    <div class="simulation-group">
+                        <button class="sim-btn success-path" onclick="runSimulation('success')">
+                            <span>
+                                <i class="fa-solid fa-check-circle" style="color: var(--clr-green); margin-right: 8px;"></i>
+                                Saga Success Path
+                            </span>
+                            <span class="btn-tag">Normal</span>
+                            <i class="fa-solid fa-arrow-right btn-arrow"></i>
+                        </button>
+                        
+                        <button class="sim-btn fail-payment" onclick="runSimulation('fail-payment')">
+                            <span>
+                                <i class="fa-solid fa-times-circle" style="color: var(--clr-red); margin-right: 8px;"></i>
+                                Compensate: Payment Fail
+                            </span>
+                            <span class="btn-tag">Rollback</span>
+                            <i class="fa-solid fa-arrow-right btn-arrow"></i>
+                        </button>
+
+                        <button class="sim-btn fail-stock" onclick="runSimulation('fail-stock')">
+                            <span>
+                                <i class="fa-solid fa-triangle-exclamation" style="color: var(--clr-yellow); margin-right: 8px;"></i>
+                                Compensate: Stock Out
+                            </span>
+                            <span class="btn-tag">Reject</span>
+                            <i class="fa-solid fa-arrow-right btn-arrow"></i>
+                        </button>
+                    </div>
+
+                    <!-- DB State Monitors -->
+                    <div class="db-state-monitor">
+                        <div class="drawer-section-title">📦 SQL Databases (Simulated State)</div>
+                        
+                        <!-- Order DB -->
+                        <div class="db-card" id="db-order">
+                            <div class="db-card-header">
+                                <span>OrderPlatform.OrderDb</span>
+                                <i class="fa-solid fa-database"></i>
+                            </div>
+                            <div class="db-field">
+                                <span>Tx_ID:</span>
+                                <span class="db-val val-cyan" id="db-order-id">N/A</span>
+                            </div>
+                            <div class="db-field">
+                                <span>Customer:</span>
+                                <span class="db-val">cust-9000</span>
+                            </div>
+                            <div class="db-field">
+                                <span>Status:</span>
+                                <span class="db-val" id="db-order-status" style="font-weight:bold;">NONE</span>
+                            </div>
+                        </div>
+
+                        <!-- Inventory DB -->
+                        <div class="db-card" id="db-inventory">
+                            <div class="db-card-header">
+                                <span>OrderPlatform.InventoryDb</span>
+                                <i class="fa-solid fa-database"></i>
+                            </div>
+                            <div class="db-field">
+                                <span>SKU:</span>
+                                <span class="db-val">LAP-PREM-99</span>
+                            </div>
+                            <div class="db-field">
+                                <span>Available_Qty:</span>
+                                <span class="db-val" id="db-inv-avail">10</span>
+                            </div>
+                            <div class="db-field">
+                                <span>Reserved_Qty:</span>
+                                <span class="db-val" id="db-inv-res">0</span>
+                            </div>
+                        </div>
+
+                        <!-- Payment DB -->
+                        <div class="db-card" id="db-payment">
+                            <div class="db-card-header">
+                                <span>OrderPlatform.PaymentDb</span>
+                                <i class="fa-solid fa-database"></i>
+                            </div>
+                            <div class="db-field">
+                                <span>Payment_ID:</span>
+                                <span class="db-val" id="db-pay-id">N/A</span>
+                            </div>
+                            <div class="db-field">
+                                <span>Tx_Ref:</span>
+                                <span class="db-val" id="db-pay-ref">N/A</span>
+                            </div>
+                            <div class="db-field">
+                                <span>Status:</span>
+                                <span class="db-val" id="db-pay-status">NONE</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Panel: Interactive Architecture Map -->
+            <div class="panel viewport-panel">
+                <div class="canvas-container">
+                    
+                    <!-- SVG Overlay for Event Links -->
+                    <svg class="svg-canvas" id="connections-canvas">
+                        <defs>
+                            <linearGradient id="cyan-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="var(--clr-cyan)"/>
+                                <stop offset="100%" stop-color="var(--clr-blue)"/>
+                            </linearGradient>
+                            <linearGradient id="purple-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="var(--clr-purple)"/>
+                                <stop offset="100%" stop-color="#db2777"/>
+                            </linearGradient>
+                        </defs>
+                        
+                        <!-- Static connecting paths (will be computed dynamically in JS) -->
+                        <path id="link-client-gateway" class="network-link"/>
+                        <path id="link-gateway-order" class="network-link"/>
+                        
+                        <!-- Order to Kafka -->
+                        <path id="link-order-kafka" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Kafka to Inventory -->
+                        <path id="link-kafka-inventory" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Inventory to Kafka -->
+                        <path id="link-inventory-kafka" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Kafka to Payment -->
+                        <path id="link-kafka-payment" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Payment to Kafka -->
+                        <path id="link-payment-kafka" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Kafka to Order (Updates) -->
+                        <path id="link-kafka-order" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Kafka to Notification -->
+                        <path id="link-kafka-notification" class="network-link" style="stroke: rgba(185, 39, 252, 0.1);"/>
+                        
+                        <!-- Microservices to OTel -->
+                        <path id="link-order-otel" class="network-link" style="stroke: rgba(185, 39, 252, 0.05); stroke-dasharray: 4;"/>
+                        <path id="link-inventory-otel" class="network-link" style="stroke: rgba(185, 39, 252, 0.05); stroke-dasharray: 4;"/>
+                        <path id="link-payment-otel" class="network-link" style="stroke: rgba(185, 39, 252, 0.05); stroke-dasharray: 4;"/>
+                        <path id="link-notification-otel" class="network-link" style="stroke: rgba(185, 39, 252, 0.05); stroke-dasharray: 4;"/>
+                        
+                        <!-- OTel to Jaeger -->
+                        <path id="link-otel-jaeger" class="network-link" style="stroke: rgba(185, 39, 252, 0.05); stroke-dasharray: 4;"/>
+
+                        <!-- Interactive animating pulse dots -->
+                        <circle id="pulse-dot-1" class="pulse-dot"/>
+                        <circle id="pulse-dot-2" class="pulse-dot"/>
+                        <circle id="pulse-dot-3" class="pulse-dot"/>
+                    </svg>
+
+                    <!-- Nodes Layer -->
+                    <div class="nodes-layer" id="nodes-container">
+                        
+                        <!-- Client App -->
+                        <div class="node" id="node-client" onclick="openInspector('client')">
+                            <i class="fa-solid fa-mobile-screen node-icon"></i>
+                            <div class="node-name">Web Client</div>
+                            <div class="node-port">SPA / API</div>
+                        </div>
+
+                        <!-- YARP Gateway -->
+                        <div class="node" id="node-gateway" onclick="openInspector('gateway')">
+                            <i class="fa-solid fa-shield-halved node-icon" style="color: var(--clr-blue);"></i>
+                            <div class="node-name">YARP Gateway</div>
+                            <div class="node-port">Port 5000</div>
+                        </div>
+
+                        <!-- Order Service -->
+                        <div class="node" id="node-order" onclick="openInspector('order')">
+                            <i class="fa-solid fa-box-open node-icon" style="color: var(--clr-green);"></i>
+                            <div class="node-name">Order Service</div>
+                            <div class="node-port">Port 8081</div>
+                            <div class="db-bubble"><i class="fa-solid fa-server"></i></div>
+                        </div>
+
+                        <!-- Kafka Broker Box Overlay -->
+                        <div class="kafka-broker-box">
+                            <div class="kafka-header">
+                                <span>Apache Kafka Broker (KRaft CP 7.6)</span>
+                                <i class="fa-solid fa-circle-nodes"></i>
+                            </div>
+                            <div class="kafka-queues">
+                                <div class="kafka-queue" id="topic-order">
+                                    <span>order-events</span>
+                                    <span class="topic-partitions">3 partitions</span>
+                                </div>
+                                <div class="kafka-queue" id="topic-inventory">
+                                    <span>inventory-events</span>
+                                    <span class="topic-partitions">3 partitions</span>
+                                </div>
+                                <div class="kafka-queue" id="topic-payment">
+                                    <span>payment-events</span>
+                                    <span class="topic-partitions">3 partitions</span>
+                                </div>
+                                <div class="kafka-queue" id="topic-dlq">
+                                    <span>dead-letter-queue</span>
+                                    <span class="topic-partitions" style="color: var(--clr-red)">1 partition</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Inventory Service -->
+                        <div class="node" id="node-inventory" onclick="openInspector('inventory')">
+                            <i class="fa-solid fa-warehouse node-icon" style="color: var(--clr-yellow);"></i>
+                            <div class="node-name">Inventory Svc</div>
+                            <div class="node-port">Port 8082</div>
+                            <div class="db-bubble"><i class="fa-solid fa-server"></i></div>
+                        </div>
+
+                        <!-- Payment Service -->
+                        <div class="node" id="node-payment" onclick="openInspector('payment')">
+                            <i class="fa-solid fa-credit-card node-icon" style="color: var(--clr-purple);"></i>
+                            <div class="node-name">Payment Svc</div>
+                            <div class="node-port">Port 8083</div>
+                            <div class="db-bubble"><i class="fa-solid fa-server"></i></div>
+                        </div>
+
+                        <!-- Notification Service -->
+                        <div class="node" id="node-notification" onclick="openInspector('notification')">
+                            <i class="fa-solid fa-paper-plane node-icon" style="color: #ec4899;"></i>
+                            <div class="node-name">Notification</div>
+                            <div class="node-port">Console Svc</div>
+                        </div>
+
+                        <!-- OpenTelemetry Collector -->
+                        <div class="node" id="node-otel" onclick="openInspector('otel')" style="width: 100px;">
+                            <i class="fa-solid fa-chart-line node-icon" style="color: var(--clr-cyan);"></i>
+                            <div class="node-name">OTel Collector</div>
+                            <div class="node-port">Port 4317</div>
+                        </div>
+
+                        <!-- Jaeger UI -->
+                        <div class="node" id="node-jaeger" onclick="switchTab('jaeger')" style="width: 100px;">
+                            <i class="fa-solid fa-eye node-icon" style="color: var(--clr-purple);"></i>
+                            <div class="node-name">Jaeger Tracing</div>
+                            <div class="node-port">Port 16686</div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Terminal Logs & Jaeger Spans -->
+            <div class="panel">
+                <div class="tabs-header">
+                    <button class="tab-btn active" id="tab-btn-logs" onclick="switchTab('logs')">
+                        <i class="fa-solid fa-terminal" style="margin-right: 6px;"></i> Kafka Events
+                    </button>
+                    <button class="tab-btn" id="tab-btn-jaeger" onclick="switchTab('jaeger')">
+                        <i class="fa-solid fa-chart-gantt" style="margin-right: 6px;"></i> Jaeger Traces
+                    </button>
+                </div>
+                
+                <!-- Tab Content: Live Kafka Event Stream -->
+                <div class="tab-content active" id="tab-logs">
+                    <div class="terminal-container">
+                        <div class="terminal-header-mini">
+                            <span>STDOUT / KAFKA-EVENT-STREAM</span>
+                            <span onclick="clearLogs()" style="cursor: pointer; color: var(--clr-cyan);"><i class="fa-solid fa-trash-can"></i> Clear</span>
+                        </div>
+                        <div class="terminal-logs" id="terminal-logs-body">
+                            <div class="log-entry broker">
+                                <div class="log-meta broker-meta">
+                                    <span class="log-time">[SYSTEM INITIALIZATION]</span>
+                                    <span>TOPIC: ALL</span>
+                                </div>
+                                <div class="log-msg">Broker partition maps connected. Waiting for active client trigger payloads...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab Content: Jaeger Traces -->
+                <div class="tab-content" id="tab-jaeger">
+                    <div class="jaeger-container">
+                        <div class="trace-meta">
+                            <div class="db-field"><span>Trace ID:</span><span id="jaeger-trace-id" style="color: var(--clr-cyan); font-family: 'Space Mono', monospace;">N/A</span></div>
+                            <div class="db-field"><span>Correlation ID:</span><span id="jaeger-correlation-id" style="font-family: 'Space Mono', monospace;">N/A</span></div>
+                            <div class="db-field"><span>Duration:</span><span id="jaeger-trace-duration" style="color: var(--clr-green);">0ms</span></div>
+                            <div class="db-field"><span>Total Spans:</span><span id="jaeger-span-count">0</span></div>
+                        </div>
+                        
+                        <div class="trace-span-tree" id="jaeger-span-tree-body">
+                            <div style="text-align: center; color: var(--clr-text-muted); font-size: 12px; margin-top: 40px;">
+                                <i class="fa-solid fa-magnifying-glass-chart" style="font-size: 32px; color: var(--border-glow-active); margin-bottom: 12px; display: block;"></i>
+                                No traces fetched.<br/>Trigger a Saga path on the left panel to record distributed correlation spans.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Inspector Drawer and Overlay -->
+    <div class="drawer-overlay" id="drawer-overlay" onclick="closeInspector()"></div>
+    <div class="drawer" id="inspector-drawer">
+        <div class="drawer-header">
+            <div class="drawer-title-group">
+                <div class="drawer-title-icon" id="drawer-icon">
+                    <i class="fa-solid fa-server"></i>
+                </div>
+                <div>
+                    <div class="drawer-title" id="drawer-title">Service Details</div>
+                    <div class="drawer-subtitle" id="drawer-subtitle">Subsystem specs</div>
+                </div>
+            </div>
+            <button class="close-btn" onclick="closeInspector()"><i class="fa-solid fa-times"></i></button>
+        </div>
+
+        <div class="drawer-body">
+            <div>
+                <div class="drawer-section-title">🔍 Component Description</div>
+                <div class="drawer-section-desc" id="drawer-description">
+                    Detail overview of this node.
+                </div>
+            </div>
+
+            <!-- Code & Schema Tabs -->
+            <div id="inspector-code-section">
+                <div class="drawer-section-title">📁 Engineering Configurations</div>
+                <div class="code-box-wrapper">
+                    <div class="code-box-tabs">
+                        <button class="code-tab-btn active" id="code-tab-btn-1" onclick="switchCodeTab(1)">Database Schema</button>
+                        <button class="code-tab-btn" id="code-tab-btn-2" onclick="switchCodeTab(2)">EF Core Model</button>
+                        <button class="code-tab-btn" id="code-tab-btn-3" onclick="switchCodeTab(3)">Docker Config</button>
+                    </div>
+                    <div class="code-content-block active" id="code-block-1">Code block 1</div>
+                    <div class="code-content-block" id="code-block-2">Code block 2</div>
+                    <div class="code-content-block" id="code-block-3">Code block 3</div>
+                </div>
+            </div>
+
+            <!-- Docker Containers and Environments Specs -->
+            <div id="inspector-env-section">
+                <div class="drawer-section-title">🐳 Docker Container Specification</div>
+                <table class="docker-env-table">
+                    <thead>
+                        <tr>
+                            <th>Environment Variable</th>
+                            <th>Target Value</th>
+                        </tr>
+                    </thead>
+                    <tbody id="docker-env-body">
+                        <tr>
+                            <td>ASPNETCORE_ENVIRONMENT</td>
+                            <td>Development</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- JS Logic -->
+    <script>
+        // Database templates
+        const initDbState = {
+            order: {
+                id: 'N/A',
+                status: 'NONE',
+                items: 'N/A'
+            },
+            inventory: {
+                avail: 10,
+                res: 0
+            },
+            payment: {
+                id: 'N/A',
+                ref: 'N/A',
+                status: 'NONE'
+            }
+        };
+
+        let currentDbState = JSON.parse(JSON.stringify(initDbState));
+
+        // Inspector drawer components definitions database
+        const inspectorData = {
+            client: {
+                title: "Client Application Mockup",
+                subtitle: "Single Page Application (SPA) Front-end",
+                description: "Simulates the browser storefront dispatching checkout requests. In a production environment, this is an Angular or React application mapping order queries and actions via JWT authorization tokens.",
+                tabs: ["Client Post Command", "Mock API Payload", "Local State Cache"],
+                code1: `// Submit Checkout Request
+const response = await fetch("http://localhost:5000/api/orders", {
+    method: "POST",
+    headers: {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI...",
+        "Content-Type": "application/json",
+        "x-correlation-id": "my-first-saga-transaction"
+    },
+    body: JSON.stringify({
+        customerId: "cust-9000",
+        items: [{
+            productId: "1a58dfeb-6421-4f36-a36c-94cf219d363b",
+            productName: "Premium Laptop",
+            quantity: 1,
+            unitPrice: 999.00
+        }]
+    })
+});`,
+                code2: `{
+    "customerId": "cust-9000",
+    "items": [
+        {
+            "productId": "1a58dfeb-6421-4f36-a36c-94cf219d363b",
+            "productName": "Premium Laptop",
+            "quantity": 1,
+            "unitPrice": 999.00
+        }
+    ]
+}`,
+                code3: `// Local Storage State Cache
+{
+    "activeUser": "admin",
+    "jwtExpiry": 1780004517,
+    "lastCorrelationId": "my-first-saga-transaction"
+}`,
+                env: [
+                    ["CLIENT_HOST_PORT", "80"],
+                    ["API_GATEWAY_URL", "http://localhost:5000"]
+                ]
+            },
+            gateway: {
+                title: "YARP API Gateway",
+                subtitle: "Edge Ingress Routing Reverse Proxy",
+                description: "Built using Microsoft's high-performance YARP toolkit. Acts as the secure rate-limited entrance for external clients. Validates symmetric JWT claims and routes incoming requests dynamically to respective downstream ports.",
+                tabs: ["YARP Routing Config", "Rate Limiter Policy", "HTTP Proxy Middleware"],
+                code1: `// YARP appsettings.json Route Definitions
+"ReverseProxy": {
+  "Routes": {
+    "order-route": {
+      "ClusterId": "order-cluster",
+      "Match": {
+        "Path": "/api/orders/{**catch-all}"
+      },
+      "RateLimiterPolicy": "FixedWindowPolicy"
+    }
+  },
+  "Clusters": {
+    "order-cluster": {
+      "Destinations": {
+        "destination1": { "Address": "http://order-service:8080" }
+      }
+    }
+  }
+}`,
+                code2: `// Fixed-Window Rate Limiting Implementation
+services.AddRateLimiter(options => {
+    options.AddFixedWindowLimiter("FixedWindowPolicy", opt => {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 100;
+        opt.QueueLimit = 10;
+        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+    });
+});`,
+                code3: `// Docker Compose Ingress Config
+api-gateway:
+  image: orderplatform-api-gateway:latest
+  ports:
+    - "5000:8080"
+  environment:
+    - ASPNETCORE_ENVIRONMENT=Development
+    - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317`,
+                env: [
+                    ["ASPNETCORE_URLS", "http://+:8080"],
+                    ["JWT_SECRET_KEY", "SuperSecretSymmetricSigningKey2026SagaSystem"],
+                    ["OTEL_SERVICE_NAME", "ApiGateway"]
+                ]
+            },
+            order: {
+                title: "Order Service",
+                subtitle: "Saga Transaction Orchestration Boundary",
+                description: "Directs initial order generation and serves as the transactional state machine. Listens to Kafka topics 'payment-events' and 'inventory-events' to finalize status mappings or execute compensations if downstream nodes report failures.",
+                tabs: ["SQL Table DDL", "C# EF Core Entity", "Docker Manifest"],
+                code1: `CREATE TABLE [Orders] (
+    [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    [CustomerId] NVARCHAR(100) NOT NULL,
+    [TotalAmount] DECIMAL(18,2) NOT NULL,
+    [Status] NVARCHAR(50) NOT NULL, -- Pending, Confirmed, Failed, Cancelled
+    [CreatedAt] DATETIME2 NOT NULL
+);`,
+                code2: `// EF Core domain definition mapping Order schema
+public class Order {
+    public Guid Id { get; set; }
+    public string CustomerId { get; set; } = string.Empty;
+    public List<OrderItem> Items { get; set; } = new();
+    public decimal TotalAmount { get; set; }
+    public OrderStatus Status { get; set; } = OrderStatus.Pending;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}`,
+                code3: `order-service:
+  image: orderplatform-order-service:latest
+  environment:
+    - ConnectionStrings__DefaultConnection=Server=mssql-db;Database=OrderDb;User Id=sa;Password=SqlSecurePassword2026!;TrustServerCertificate=True;
+    - Kafka__BootstrapServers=kafka-broker:9092
+  depends_on:
+    mssql-db:
+      condition: service_healthy
+    kafka-broker:
+      condition: service_started`,
+                env: [
+                    ["DB_PROVIDER", "SQL Server"],
+                    ["KAFKA_TOPIC_OUT", "order-events"],
+                    ["KAFKA_TOPICS_IN", "payment-events, inventory-events"]
+                ]
+            },
+            inventory: {
+                title: "Inventory Service",
+                subtitle: "Stock Reservation & Optimistic Lock Domain",
+                description: "Coordinates product stock inventory limits. Resolves race checkout conditions through EF Core byte RowVersion optimistic concurrency control, and supports inventory compensation rollbacks in the case of payment declines.",
+                tabs: ["SQL Table DDL", "Optimistic Locking", "Docker Manifest"],
+                code1: `CREATE TABLE [Products] (
+    [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    [Name] NVARCHAR(200) NOT NULL,
+    [SKU] NVARCHAR(50) NOT NULL UNIQUE,
+    [AvailableStock] INT NOT NULL,
+    [ReservedStock] INT NOT NULL,
+    [RowVersion] ROWVERSION NOT NULL -- Optimistic Lock Token
+);`,
+                code2: `// RowVersion Optimistic Concurrency mapping in EF Core
+public class Product {
+    public Guid Id { get; set; }
+    public string SKU { get; set; } = string.Empty;
+    public int AvailableStock { get; set; }
+    public int ReservedStock { get; set; }
+    
+    [Timestamp]
+    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+}`,
+                code3: `inventory-service:
+  image: orderplatform-inventory-service:latest
+  environment:
+    - ConnectionStrings__DefaultConnection=Server=mssql-db;Database=InventoryDb;User Id=sa;Password=SqlSecurePassword2026!;
+    - Kafka__BootstrapServers=kafka-broker:9092
+  ports:
+    - "8082:8080"`,
+                env: [
+                    ["DB_PROVIDER", "SQL Server"],
+                    ["OPTIMISTIC_LOCKING", "Enabled (RowVersion)"],
+                    ["KAFKA_TOPIC_IN", "order-events"]
+                ]
+            },
+            payment: {
+                title: "Payment Service",
+                subtitle: "Polly Resilience & Idempotency Boundary",
+                description: "Validates payment cards and captures transaction billing. Employs unique SQL indexes to enforce transactional idempotency against duplicated events, and wraps the mock gate processor in Polly retry resilience pipelines.",
+                tabs: ["SQL Idempotent Guard", "Polly Retry Pipeline", "Docker Manifest"],
+                code1: `// Database Schema Enforces Idempotent Index on OrderId
+CREATE TABLE [Payments] (
+    [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    [OrderId] UNIQUEIDENTIFIER NOT NULL UNIQUE, -- Idempotency Constraint
+    [Amount] DECIMAL(18,2) NOT NULL,
+    [Status] NVARCHAR(50) NOT NULL,
+    [TransactionRef] NVARCHAR(100) NOT NULL
+);`,
+                code2: `// Polly v8 Exponential Backoff Retry Definition
+var pipeline = new ResiliencePipelineBuilder<PaymentResult>()
+    .AddRetry(new RetryStrategyOptions<PaymentResult> {
+        MaxRetryAttempts = 3,
+        Delay = TimeSpan.FromSeconds(1),
+        BackoffType = DelayBackoffType.Exponential,
+        ShouldHandle = new PredicateBuilder<PaymentResult>()
+            .HandleResult(res => !res.Success && res.ErrorMessage == "Transient Network Error")
+    })
+    .Build();`,
+                code3: `payment-service:
+  image: orderplatform-payment-service:latest
+  environment:
+    - ConnectionStrings__DefaultConnection=Server=mssql-db;Database=PaymentDb;User Id=sa;Password=SqlSecurePassword2026!;
+    - Kafka__BootstrapServers=kafka-broker:9092
+    - PaymentSettings__GatewayFailureRate=0.2`,
+                env: [
+                    ["GATEWAY_FAILURE_RATE", "0.2 (Configurable)"],
+                    ["IDEMPOTENCY_FIELD", "OrderId (Unique)"],
+                    ["KAFKA_TOPIC_IN", "inventory-events"]
+                ]
+            },
+            notification: {
+                title: "Notification Service",
+                subtitle: "Console Event Banner Consumer",
+                description: "Runs as a headless .NET Background Worker service. Consumes various events to simulate user notification dispatches (SMS/Email) via beautiful console formatting tags.",
+                tabs: ["Worker Core Loop", "Kafka Event Mapping", "Docker Manifest"],
+                code1: `// Headless Worker consumer execution loop
+protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
+    await Task.Yield(); // Prevent blocking ASP.NET Core startup thread
+    while (!stoppingToken.IsCancellationRequested) {
+        var result = _consumer.Consume(stoppingToken);
+        await ProcessEventAsync(result.Message.Value);
+        _consumer.Commit(result); // Commit offsets manually after success
+    }
+}`,
+                code2: `// Event Routing Map to Console Banners
+public async Task ProcessEventAsync(string eventPayload) {
+    var notification = JsonSerializer.Deserialize<NotificationEvent>(eventPayload);
+    _sender.Send(new NotificationEnvelope {
+        Recipient = notification.CustomerId,
+        Message = $"Order {notification.OrderId} has transitioned to: {notification.Status}"
+    });
+}`,
+                code3: `notification-service:
+  image: orderplatform-notification-service:latest
+  environment:
+    - Kafka__BootstrapServers=kafka-broker:9092
+    - Kafka__GroupId=notification-worker-group
+  depends_on:
+    - kafka-broker`,
+                env: [
+                    ["KAFKA_GROUP_ID", "notification-worker-group"],
+                    ["KAFKA_TOPICS", "order-events, payment-events"]
+                ]
+            },
+            otel: {
+                title: "OpenTelemetry Collector",
+                subtitle: "Cross-System Span & Metrics Aggregator",
+                description: "Serves as the telemetry bridge. Collects distributed trace contexts, structured spans, and system performance metrics via OTLP gRPC/HTTP endpoints and forwards them to Jaeger and Prometheus.",
+                tabs: ["OTel Collector Config", "Context Injection Headers", "Docker Manifest"],
+                code1: `# otel-collector-config.yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317 # Bound to all interfaces for cross-container stream
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true`,
+                code2: `// Propagating Correlation Tracing Headers in Kafka Messages
+var activity = ActivitySource.StartActivity("KafkaPublish");
+var message = new Message<string, string> {
+    Key = orderId.ToString(),
+    Value = payload,
+    Headers = new Headers {
+        { "traceparent", Encoding.UTF8.GetBytes(activity.Id) },
+        { "correlation-id", Encoding.UTF8.GetBytes(correlationId) }
+    }
+};`,
+                code3: `otel-collector:
+  image: otel/opentelemetry-collector-contrib:0.95.0
+  volumes:
+    - ./otel-collector-config.yaml:/etc/otelcol/config.yaml
+  ports:
+    - "4317:4317" # OTLP gRPC receiver
+    - "8888:8888" # Prometheus metrics exporter`,
+                env: [
+                    ["RECEIVERS", "otlp (gRPC/HTTP)"],
+                    ["EXPORTERS", "jaeger, prometheus"],
+                    ["BIND_INTERFACE", "0.0.0.0"]
+                ]
+            }
+        };
+
+        // Active code tab inside Inspector
+        let activeInspectorComponent = 'order';
+        let activeCodeTab = 1;
+
+        // Dynamic connections SVG line calculator
+        function updateConnectionPaths() {
+            const container = document.querySelector('.canvas-container');
+            const svg = document.getElementById('connections-canvas');
+            
+            const paths = {
+                'link-client-gateway': ['node-client', 'node-gateway'],
+                'link-gateway-order': ['node-gateway', 'node-order'],
+                'link-order-kafka': ['node-order', '.kafka-broker-box'],
+                'link-kafka-inventory': ['.kafka-broker-box', 'node-inventory'],
+                'link-inventory-kafka': ['node-inventory', '.kafka-broker-box'],
+                'link-kafka-payment': ['.kafka-broker-box', 'node-payment'],
+                'link-payment-kafka': ['node-payment', '.kafka-broker-box'],
+                'link-kafka-order': ['.kafka-broker-box', 'node-order'],
+                'link-kafka-notification': ['.kafka-broker-box', 'node-notification'],
+                'link-order-otel': ['node-order', 'node-otel'],
+                'link-inventory-otel': ['node-inventory', 'node-otel'],
+                'link-payment-otel': ['node-payment', 'node-otel'],
+                'link-notification-otel': ['node-notification', 'node-otel'],
+                'link-otel-jaeger': ['node-otel', 'node-jaeger']
+            };
+
+            const containerRect = container.getBoundingClientRect();
+
+            for (let [pathId, nodes] of Object.entries(paths)) {
+                const pathEl = document.getElementById(pathId);
+                const node1 = document.querySelector(nodes[0].startsWith('.') ? nodes[0] : `#${nodes[0]}`);
+                const node2 = document.querySelector(nodes[1].startsWith('.') ? nodes[1] : `#${nodes[1]}`);
+                
+                if (!node1 || !node2 || !pathEl) continue;
+
+                const r1 = node1.getBoundingClientRect();
+                const r2 = node2.getBoundingClientRect();
+
+                // Compute centers relative to canvas container
+                let x1 = (r1.left + r1.right) / 2 - containerRect.left;
+                let y1 = (r1.top + r1.bottom) / 2 - containerRect.top;
+                let x2 = (r2.left + r2.right) / 2 - containerRect.left;
+                let y2 = (r2.top + r2.bottom) / 2 - containerRect.top;
+
+                // Adjust specific anchors for prettier horizontal routing
+                if (pathId === 'link-order-kafka') {
+                    // Right edge of order service to left edge of kafka
+                    x1 = r1.right - containerRect.left;
+                    x2 = r2.left - containerRect.left;
+                } else if (pathId === 'link-kafka-inventory') {
+                    // Bottom-left of kafka to top-middle of inventory
+                    x1 = r1.left + (r1.width * 0.25) - containerRect.left;
+                    y1 = r1.bottom - containerRect.top;
+                } else if (pathId === 'link-inventory-kafka') {
+                    // Top-middle of inventory to bottom-left of kafka
+                    x1 = r1.left + (r1.width * 0.75) - containerRect.left;
+                    y1 = r1.top - containerRect.top;
+                    y2 = r2.bottom - containerRect.top;
+                } else if (pathId === 'link-kafka-payment') {
+                    // Bottom-right of kafka to top-middle of payment
+                    x1 = r1.left + (r1.width * 0.75) - containerRect.left;
+                    y1 = r1.bottom - containerRect.top;
+                } else if (pathId === 'link-payment-kafka') {
+                    // Top-middle of payment to bottom-right of kafka
+                    x1 = r1.left + (r1.width * 0.25) - containerRect.left;
+                    y1 = r1.top - containerRect.top;
+                    y2 = r2.bottom - containerRect.top;
+                } else if (pathId === 'link-kafka-order') {
+                    // Left edge of kafka to right edge of order service
+                    x1 = r1.left - containerRect.left;
+                    x2 = r2.right - containerRect.left;
+                } else if (pathId === 'link-kafka-notification') {
+                    // Right edge of kafka to left edge of notification
+                    x1 = r1.right - containerRect.left;
+                    x2 = r2.left - containerRect.left;
+                }
+
+                // Render beautiful Bezier curved routing path
+                let pathStr = `M ${x1} ${y1} C ${(x1+x2)/2} ${y1}, ${(x1+x2)/2} ${y2}, ${x2} ${y2}`;
+                
+                // Straight lines for simple paths
+                if (pathId === 'link-client-gateway' || pathId === 'link-gateway-order') {
+                    pathStr = `M ${x1} ${y1} L ${x2} ${y2}`;
+                }
+
+                pathEl.setAttribute('d', pathStr);
+            }
+        }
+
+        // Run path updates on mount and resize
+        window.addEventListener('load', updateConnectionPaths);
+        window.addEventListener('resize', updateConnectionPaths);
+        // Repeated interval to guarantee alignment after DOM tweaks
+        setInterval(updateConnectionPaths, 1000);
+
+        // Terminal Log Writers
+        function appendLog(type, time, topic, message, json = null) {
+            const container = document.getElementById('terminal-logs-body');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            
+            let metadata = `<span class="log-time">${time}</span>`;
+            if (topic) {
+                metadata += ` | <span>TOPIC: ${topic}</span>`;
+            }
+            
+            let jsonString = '';
+            if (json) {
+                jsonString = `<pre class="log-json">${JSON.stringify(json, null, 2)}</pre>`;
+            }
+
+            entry.innerHTML = `
+                <div class="log-meta ${type === 'broker' ? 'broker-meta' : ''}">
+                    ${metadata}
+                </div>
+                <div class="log-msg">${message}</div>
+                ${jsonString}
+            `;
+            
+            container.appendChild(entry);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function clearLogs() {
+            document.getElementById('terminal-logs-body').innerHTML = '';
+        }
+
+        // Tab Switchers
+        function switchTab(tabId) {
+            document.getElementById('tab-btn-logs').classList.remove('active');
+            document.getElementById('tab-btn-jaeger').classList.remove('active');
+            document.getElementById('tab-logs').classList.remove('active');
+            document.getElementById('tab-jaeger').classList.remove('active');
+
+            if (tabId === 'logs') {
+                document.getElementById('tab-btn-logs').classList.add('active');
+                document.getElementById('tab-logs').classList.add('active');
+            } else {
+                document.getElementById('tab-btn-jaeger').classList.add('active');
+                document.getElementById('tab-jaeger').classList.add('active');
+            }
+        }
+
+        // Dynamic State UI updates
+        function updateStateUI() {
+            // DB State updates
+            document.getElementById('db-order-id').innerText = currentDbState.order.id;
+            document.getElementById('db-order-status').innerText = currentDbState.order.status;
+            
+            const orderStatusEl = document.getElementById('db-order-status');
+            orderStatusEl.className = 'db-val';
+            if (currentDbState.order.status === 'Confirmed') orderStatusEl.classList.add('val-green');
+            else if (currentDbState.order.status === 'Cancelled' || currentDbState.order.status === 'Failed') orderStatusEl.classList.add('val-red');
+            else if (currentDbState.order.status === 'Pending') orderStatusEl.classList.add('val-yellow');
+
+            document.getElementById('db-inv-avail').innerText = currentDbState.inventory.avail;
+            document.getElementById('db-inv-res').innerText = currentDbState.inventory.res;
+
+            document.getElementById('db-pay-id').innerText = currentDbState.payment.id;
+            document.getElementById('db-pay-ref').innerText = currentDbState.payment.ref;
+            document.getElementById('db-pay-status').innerText = currentDbState.payment.status;
+
+            const payStatusEl = document.getElementById('db-pay-status');
+            payStatusEl.className = 'db-val';
+            if (currentDbState.payment.status === 'Succeeded') payStatusEl.classList.add('val-green');
+            else if (currentDbState.payment.status === 'Failed') payStatusEl.classList.add('val-red');
+        }
+
+        // Trigger pulse flow anims
+        function animatePulse(pathId, color, durationMs, callback) {
+            const path = document.getElementById(pathId);
+            const pathLen = path.getTotalLength();
+            
+            // Find free pulse dot
+            let dot = document.getElementById('pulse-dot-1');
+            if (dot.classList.contains('animating')) {
+                dot = document.getElementById('pulse-dot-2');
+                if (dot.classList.contains('animating')) {
+                    dot = document.getElementById('pulse-dot-3');
+                }
+            }
+
+            dot.style.offsetPath = `path('${path.getAttribute('d')}')`;
+            dot.style.fill = color;
+            dot.style.filter = `drop-shadow(0 0 6px ${color})`;
+            
+            // Add timing dynamic duration override
+            dot.style.animationDuration = `${durationMs / 1000}s`;
+            
+            dot.classList.remove('animating');
+            void dot.offsetWidth; // Trigger reflow
+            dot.classList.add('animating');
+
+            path.style.stroke = color;
+            path.style.strokeWidth = '3';
+            path.classList.add('active');
+
+            setTimeout(() => {
+                path.style.stroke = '';
+                path.style.strokeWidth = '';
+                path.classList.remove('active');
+                dot.classList.remove('animating');
+                if (callback) callback();
+            }, durationMs);
+        }
+
+        // Set Node class helper
+        function setNodeState(nodeId, state) {
+            const el = document.getElementById(nodeId);
+            el.classList.remove('active', 'error', 'compensating');
+            if (state) {
+                el.classList.add(state);
+            }
+        }
+
+        // Set Kafka topic queue visual active state
+        function setTopicActive(topicId, active) {
+            const el = document.getElementById(topicId);
+            if (active) {
+                el.classList.add('active');
+            } else {
+                el.classList.remove('active');
+            }
+        }
+
+        // Time Generator for logs
+        function getLogTime() {
+            const d = new Date();
+            return d.toTimeString().split(' ')[0] + '.' + String(d.getMilliseconds()).padStart(3, '0');
+        }
+
+        // Jaeger Trace tree compiler
+        function populateJaegerTraces(traceId, correlationId, spans) {
+            document.getElementById('jaeger-trace-id').innerText = traceId;
+            document.getElementById('jaeger-correlation-id').innerText = correlationId;
+            
+            let totalDur = spans.reduce((sum, s) => sum + s.dur, 0);
+            document.getElementById('jaeger-trace-duration').innerText = totalDur + 'ms';
+            document.getElementById('jaeger-span-count').innerText = spans.length;
+
+            const container = document.getElementById('jaeger-span-tree-body');
+            container.innerHTML = '';
+
+            spans.forEach(span => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'span-bar-container';
+
+                wrapper.innerHTML = `
+                    <div class="span-label">
+                        <span>${span.svc} → ${span.op}</span>
+                        <span>+${span.start}ms (${span.dur}ms)</span>
+                    </div>
+                    <div class="span-bar-wrapper">
+                        <div class="span-bar ${span.svc.toLowerCase().replace('service', '')}" style="margin-left: ${span.pctStart}%; width: ${span.pctDur}%;">
+                            ${span.svc}::${span.op} (${span.dur}ms)
+                        </div>
+                    </div>
+                `;
+                container.appendChild(wrapper);
+            });
+        }
+
+        // SIMULATION ORCHESTRATION ENGINE
+        let activeSim = false;
+
+        function runSimulation(pathType) {
+            if (activeSim) return;
+            activeSim = true;
+
+            // Clear states
+            currentDbState = JSON.parse(JSON.stringify(initDbState));
+            updateStateUI();
+            
+            // Clean node classes
+            ['node-client', 'node-gateway', 'node-order', 'node-inventory', 'node-payment', 'node-notification', 'node-otel'].forEach(nid => {
+                setNodeState(nid, null);
+            });
+            ['topic-order', 'topic-inventory', 'topic-payment', 'topic-dlq'].forEach(tid => {
+                setTopicActive(tid, false);
+            });
+
+            const correlationId = 'tx-' + Math.floor(Math.random()*1000000);
+            const orderId = 'a0f31799-' + Math.floor(Math.random()*10000) + '-4702-91e1-36d6ad5eb990';
+            const traceId = 'tr-' + Math.floor(Math.random()*10000000000000000);
+            
+            clearLogs();
+            appendLog('broker', getLogTime(), '', `Initializing event loop scenario: [${pathType.toUpperCase()}] | TraceContext: ${traceId}`);
+
+            // STEP 1: Client submits request to gateway
+            setNodeState('node-client', 'active');
+            appendLog('success', getLogTime(), '', `Client dispatches checkout POST /api/orders request...`, {
+                customerId: "cust-9000",
+                items: [{ productId: "1a58dfeb-6421-4f36-a36c-94cf219d363b", productName: "Premium Laptop", quantity: 1, unitPrice: 999.00 }],
+                traceId: traceId,
+                correlationId: correlationId
+            });
+
+            animatePulse('link-client-gateway', 'var(--clr-cyan)', 1200, () => {
+                setNodeState('node-client', null);
+                setNodeState('node-gateway', 'active');
+                appendLog('success', getLogTime(), '', `YARP Gateway validated JWT claims. Forwarding HTTP/1.1 request to http://order-service:8080...`);
+
+                // STEP 2: Gateway forwards to OrderService
+                animatePulse('link-gateway-order', 'var(--clr-cyan)', 1000, () => {
+                    setNodeState('node-gateway', null);
+                    setNodeState('node-order', 'active');
+                    
+                    // Update Order DB to Pending
+                    currentDbState.order.id = orderId;
+                    currentDbState.order.status = 'Pending';
+                    updateStateUI();
+                    
+                    appendLog('success', getLogTime(), '', `OrderService persisted new Order with Status: PENDING inside OrderDbContext`);
+
+                    // STEP 3: OrderService publishes OrderCreatedEvent to Kafka
+                    appendLog('success', getLogTime(), 'order-events', `Publishing OrderCreatedEvent to topic 'order-events'`, {
+                        orderId: orderId,
+                        customerId: "cust-9000",
+                        totalAmount: 999.00,
+                        correlationId: correlationId,
+                        traceId: traceId
+                    });
+
+                    // Trace spans compilation setup
+                    let spans = [
+                        { svc: "Gateway", op: "POST /api/orders", start: 0, dur: 120, pctStart: 0, pctDur: 10 },
+                        { svc: "OrderService", op: "CreateOrder (db:Pending)", start: 120, dur: 180, pctStart: 10, pctDur: 15 }
+                    ];
+                    populateJaegerTraces(traceId, correlationId, spans);
+
+                    animatePulse('link-order-kafka', 'var(--clr-purple)', 1200, () => {
+                        setTopicActive('topic-order', true);
+                        appendLog('broker', getLogTime(), 'order-events', `Kafka Broker partitioned OrderCreatedEvent to Partition 1, Offset 412`);
+
+                        // STEP 4: Kafka delivers to InventoryService
+                        animatePulse('link-kafka-inventory', 'var(--clr-purple)', 1200, () => {
+                            setTopicActive('topic-order', false);
+                            setNodeState('node-inventory', 'active');
+                            
+                            // Check scenario inventory processing
+                            if (pathType === 'fail-stock') {
+                                // Stock Out!
+                                setNodeState('node-inventory', 'error');
+                                appendLog('error', getLogTime(), 'inventory-events', `InventoryService stock check failed! SKU LAP-PREM-99 is OUT OF STOCK. No reserves allocated.`);
+
+                                spans.push({ svc: "InventoryService", op: "Consume OrderCreated", start: 300, dur: 150, pctStart: 25, pctDur: 12 });
+                                spans.push({ svc: "InventoryService", op: "EvaluateStock (OUT_OF_STOCK)", start: 450, dur: 50, pctStart: 37, pctDur: 4 });
+                                populateJaegerTraces(traceId, correlationId, spans);
+
+                                // Publish StockReservationFailed
+                                appendLog('error', getLogTime(), 'inventory-events', `Publishing StockReservationFailedEvent to 'inventory-events'`, {
+                                    orderId: orderId,
+                                    reason: "Out of Stock",
+                                    correlationId: correlationId
+                                });
+
+                                animatePulse('link-inventory-kafka', 'var(--clr-purple)', 1200, () => {
+                                    setTopicActive('topic-inventory', true);
+                                    
+                                    // Kafka to OrderService (Cancellation)
+                                    animatePulse('link-kafka-order', 'var(--clr-purple)', 1200, () => {
+                                        setTopicActive('topic-inventory', false);
+                                        setNodeState('node-order', 'error');
+                                        
+                                        currentDbState.order.status = 'Cancelled';
+                                        updateStateUI();
+                                        appendLog('error', getLogTime(), '', `OrderService consumed StockReservationFailedEvent. Order status set to CANCELLED.`);
+
+                                        spans.push({ svc: "OrderService", op: "CancelOrder (db:Cancelled)", start: 620, dur: 100, pctStart: 51, pctDur: 8 });
+                                        populateJaegerTraces(traceId, correlationId, spans);
+
+                                        // Kafka to Notification (Notify client of failure)
+                                        setTopicActive('topic-inventory', true);
+                                        animatePulse('link-kafka-notification', 'var(--clr-purple)', 1200, () => {
+                                            setTopicActive('topic-inventory', false);
+                                            setNodeState('node-notification', 'error');
+                                            appendLog('error', getLogTime(), '', `*** NOTIFICATION WORKER OUT: Order [${orderId}] cancelled! Reason: Product out of stock! ***`);
+                                            
+                                            // Signal telemetry flow OTel
+                                            sendTelemetry([ 'node-order', 'node-inventory', 'node-notification' ]);
+                                            activeSim = false;
+                                        });
+                                    });
+                                });
+
+                            } else {
+                                // Stock Available path
+                                currentDbState.inventory.avail = 9;
+                                currentDbState.inventory.res = 1;
+                                updateStateUI();
+                                appendLog('success', getLogTime(), '', `InventoryService allocated stock reservation for LAP-PREM-99. RowVersion concurrency token committed.`);
+
+                                spans.push({ svc: "InventoryService", op: "Consume OrderCreated", start: 300, dur: 120, pctStart: 25, pctDur: 10 });
+                                spans.push({ svc: "InventoryService", op: "ReserveStock (db:StockAllocated)", start: 420, dur: 140, pctStart: 35, pctDur: 12 });
+                                populateJaegerTraces(traceId, correlationId, spans);
+
+                                // Publish StockReserved
+                                appendLog('success', getLogTime(), 'inventory-events', `Publishing StockReservedEvent to 'inventory-events'`, {
+                                    orderId: orderId,
+                                    quantity: 1,
+                                    correlationId: correlationId
+                                });
+
+                                animatePulse('link-inventory-kafka', 'var(--clr-purple)', 1200, () => {
+                                    setTopicActive('topic-inventory', true);
+
+                                    // Kafka delivers to PaymentService
+                                    animatePulse('link-kafka-payment', 'var(--clr-purple)', 1200, () => {
+                                        setTopicActive('topic-inventory', false);
+                                        setNodeState('node-inventory', null);
+                                        setNodeState('node-payment', 'active');
+                                        
+                                        // Check payment scenario
+                                        if (pathType === 'fail-payment') {
+                                            // Payment Fail compensate loop!
+                                            setNodeState('node-payment', 'error');
+                                            
+                                            currentDbState.payment.id = 'pay-' + Math.floor(Math.random()*100000);
+                                            currentDbState.payment.ref = 'REF_FAIL_' + Math.floor(Math.random()*1000);
+                                            currentDbState.payment.status = 'Failed';
+                                            updateStateUI();
+                                            appendLog('error', getLogTime(), '', `PaymentService processing card charges... Polly Pipeline triggered 3 Retries. Declining payment due to Insufficient Funds!`);
+
+                                            spans.push({ svc: "PaymentService", op: "Consume StockReserved", start: 560, dur: 120, pctStart: 47, pctDur: 10 });
+                                            spans.push({ svc: "PaymentService", op: "ProcessPayment (DECLINED - POLLY RETRIES)", start: 680, dur: 600, pctStart: 57, pctDur: 25 });
+                                            populateJaegerTraces(traceId, correlationId, spans);
+
+                                            // Publish PaymentFailed
+                                            appendLog('error', getLogTime(), 'payment-events', `Publishing PaymentFailedEvent to 'payment-events'`, {
+                                                orderId: orderId,
+                                                reason: "Insufficient Funds",
+                                                correlationId: correlationId
+                                            });
+
+                                            animatePulse('link-payment-kafka', 'var(--clr-purple)', 1200, () => {
+                                                setTopicActive('topic-payment', true);
+
+                                                // Trigger compensations! Parallel paths
+                                                appendLog('broker', getLogTime(), 'payment-events', `COMPENSATING TRANSACTION LOOP ACTIVATED IN PARALLEL`);
+                                                
+                                                // Link 1: Kafka to Inventory (Release Stock)
+                                                animatePulse('link-kafka-inventory', 'var(--clr-yellow)', 1200, () => {
+                                                    setNodeState('node-inventory', 'compensating');
+                                                    currentDbState.inventory.avail = 10;
+                                                    currentDbState.inventory.res = 0;
+                                                    updateStateUI();
+                                                    appendLog('compensate', getLogTime(), '', `InventoryService consumed PaymentFailedEvent. Compensation executed: Stock reservation released! Invariant restored.`);
+                                                    
+                                                    spans.push({ svc: "InventoryService", op: "Compensate ReleaseStock", start: 1280, dur: 150, pctStart: 82, pctDur: 12 });
+                                                    populateJaegerTraces(traceId, correlationId, spans);
+
+                                                    setTimeout(() => setNodeState('node-inventory', null), 1000);
+                                                });
+
+                                                // Link 2: Kafka to Order (Fail status)
+                                                animatePulse('link-kafka-order', 'var(--clr-yellow)', 1200, () => {
+                                                    setNodeState('node-order', 'error');
+                                                    currentDbState.order.status = 'Failed';
+                                                    updateStateUI();
+                                                    appendLog('error', getLogTime(), '', `OrderService consumed PaymentFailedEvent. Saga failed. Order status set to FAILED.`);
+
+                                                    spans.push({ svc: "OrderService", op: "SagaFailed (db:Failed)", start: 1280, dur: 120, pctStart: 82, pctDur: 10 });
+                                                    populateJaegerTraces(traceId, correlationId, spans);
+                                                });
+
+                                                // Link 3: Kafka to Notification (Notify client of failure)
+                                                animatePulse('link-kafka-notification', 'var(--clr-yellow)', 1200, () => {
+                                                    setTopicActive('topic-payment', false);
+                                                    setNodeState('node-payment', null);
+                                                    setNodeState('node-notification', 'error');
+                                                    appendLog('error', getLogTime(), '', `*** NOTIFICATION WORKER OUT: Dispatching decline email. "Transaction failed for order ${orderId}" ***`);
+
+                                                    spans.push({ svc: "NotificationService", op: "SendDeclineNotification", start: 1280, dur: 80, pctStart: 82, pctDur: 6 });
+                                                    populateJaegerTraces(traceId, correlationId, spans);
+
+                                                    // Telemetry
+                                                    sendTelemetry([ 'node-order', 'node-inventory', 'node-payment', 'node-notification' ]);
+                                                    activeSim = false;
+                                                });
+                                            });
+
+                                        } else {
+                                            // SUCCESS PATH
+                                            setNodeState('node-payment', 'active');
+                                            
+                                            const payId = 'pay-' + Math.floor(Math.random()*100000);
+                                            const payRef = 'REF_TX_' + Math.floor(Math.random()*10000000);
+                                            currentDbState.payment.id = payId;
+                                            currentDbState.payment.ref = payRef;
+                                            currentDbState.payment.status = 'Succeeded';
+                                            updateStateUI();
+                                            appendLog('success', getLogTime(), '', `PaymentService processing card charges... Transaction verified: CHARGE OK! Unique Index Idempotency Guard verified.`);
+
+                                            spans.push({ svc: "PaymentService", op: "Consume StockReserved", start: 560, dur: 100, pctStart: 47, pctDur: 8 });
+                                            spans.push({ svc: "PaymentService", op: "ProcessPayment (db:Charged)", start: 660, dur: 220, pctStart: 55, pctDur: 18 });
+                                            populateJaegerTraces(traceId, correlationId, spans);
+
+                                            // Publish PaymentCompleted
+                                            appendLog('success', getLogTime(), 'payment-events', `Publishing PaymentCompletedEvent to 'payment-events'`, {
+                                                orderId: orderId,
+                                                paymentId: payId,
+                                                transactionRef: payRef,
+                                                correlationId: correlationId
+                                            });
+
+                                            animatePulse('link-payment-kafka', 'var(--clr-purple)', 1200, () => {
+                                                setTopicActive('topic-payment', true);
+
+                                                // Deliver to OrderService to Confirm
+                                                animatePulse('link-kafka-order', 'var(--clr-purple)', 1200, () => {
+                                                    setNodeState('node-payment', null);
+                                                    setNodeState('node-order', 'active');
+                                                    
+                                                    currentDbState.order.status = 'Confirmed';
+                                                    updateStateUI();
+                                                    appendLog('success', getLogTime(), '', `OrderService consumed PaymentCompletedEvent. DB updated. Order status set to CONFIRMED!`);
+
+                                                    spans.push({ svc: "OrderService", op: "ConfirmOrder (db:Confirmed)", start: 880, dur: 140, pctStart: 73, pctDur: 12 });
+                                                    populateJaegerTraces(traceId, correlationId, spans);
+
+                                                    // Publish OrderConfirmedEvent
+                                                    appendLog('success', getLogTime(), 'order-events', `Publishing OrderConfirmedEvent to 'order-events'`, {
+                                                        orderId: orderId,
+                                                        status: "Confirmed",
+                                                        correlationId: correlationId
+                                                    });
+
+                                                    animatePulse('link-order-kafka', 'var(--clr-purple)', 1200, () => {
+                                                        setTopicActive('topic-order', true);
+
+                                                        // Deliver to Notification Service
+                                                        animatePulse('link-kafka-notification', 'var(--clr-purple)', 1200, () => {
+                                                            setTopicActive('topic-order', false);
+                                                            setTopicActive('topic-payment', false);
+                                                            setNodeState('node-order', null);
+                                                            setNodeState('node-notification', 'active');
+                                                            
+                                                            appendLog('success', getLogTime(), '', `*** NOTIFICATION WORKER BANNER: 🚀 Order Confirmed! [ID: ${orderId}] Client receipt generated. ***`);
+
+                                                            spans.push({ svc: "NotificationService", op: "SendConfirmationBanner", start: 1020, dur: 100, pctStart: 85, pctDur: 8 });
+                                                            populateJaegerTraces(traceId, correlationId, spans);
+
+                                                            setTimeout(() => setNodeState('node-notification', null), 1500);
+
+                                                            // Telemetry aggregation
+                                                            sendTelemetry([ 'node-order', 'node-inventory', 'node-payment', 'node-notification' ]);
+                                                            activeSim = false;
+                                                        });
+                                                    });
+                                                });
+                                            });
+                                        }
+                                    });
+                                });
+                            }
+                        });
+                    });
+                });
+            });
+        }
+
+        // Animated telemetry reporting trace OTel
+        function sendTelemetry(nodesList) {
+            appendLog('broker', getLogTime(), '', `Publishing aggregated telemetry traces to OpenTelemetry Collector...`);
+            
+            nodesList.forEach((nid, i) => {
+                setTimeout(() => {
+                    animatePulse(`link-${nid.replace('node-', '')}-otel`, 'var(--clr-cyan)', 800, () => {
+                        if (i === nodesList.length - 1) {
+                            setNodeState('node-otel', 'active');
+                            appendLog('broker', getLogTime(), '', `OTel Collector batch-ingested traces. Syncing visualization waterfall Jaeger...`);
+                            
+                            setTimeout(() => {
+                                animatePulse('link-otel-jaeger', 'var(--clr-purple)', 800, () => {
+                                    setNodeState('node-otel', null);
+                                    appendLog('success', getLogTime(), '', `Traces successfully linked inside Jaeger UI on port 16686!`);
+                                });
+                            }, 500);
+                        }
+                    });
+                }, i * 200);
+            });
+        }
+
+        // INSPECTOR DRAWER CONTROLLER
+        function openInspector(componentId) {
+            const data = inspectorData[componentId];
+            if (!data) return;
+
+            activeInspectorComponent = componentId;
+            activeCodeTab = 1;
+
+            document.getElementById('drawer-title').innerText = data.title;
+            document.getElementById('drawer-subtitle').innerText = data.subtitle;
+            document.getElementById('drawer-description').innerText = data.description;
+            
+            // Set code tabs buttons
+            document.getElementById('code-tab-btn-1').innerText = data.tabs[0];
+            document.getElementById('code-tab-btn-2').innerText = data.tabs[1];
+            document.getElementById('code-tab-btn-3').innerText = data.tabs[2];
+
+            // Set code content blocks
+            document.getElementById('code-block-1').innerText = data.code1;
+            document.getElementById('code-block-2').innerText = data.code2;
+            document.getElementById('code-block-3').innerText = data.code3;
+
+            switchCodeTab(1);
+
+            // Populate Docker envs table
+            const envBody = document.getElementById('docker-env-body');
+            envBody.innerHTML = '';
+            data.env.forEach(env => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${env[0]}</td>
+                    <td style="color: var(--clr-cyan);">${env[1]}</td>
+                `;
+                envBody.appendChild(tr);
+            });
+
+            // Slide out drawer
+            document.getElementById('drawer-overlay').classList.add('open');
+            document.getElementById('inspector-drawer').classList.add('open');
+        }
+
+        function closeInspector() {
+            document.getElementById('drawer-overlay').classList.remove('open');
+            document.getElementById('inspector-drawer').classList.remove('open');
+        }
+
+        function switchCodeTab(tabIndex) {
+            activeCodeTab = tabIndex;
+            
+            document.getElementById('code-tab-btn-1').classList.remove('active');
+            document.getElementById('code-tab-btn-2').classList.remove('active');
+            document.getElementById('code-tab-btn-3').classList.remove('active');
+            
+            document.getElementById('code-block-1').classList.remove('active');
+            document.getElementById('code-block-2').classList.remove('active');
+            document.getElementById('code-block-3').classList.remove('active');
+
+            document.getElementById(`code-tab-btn-${tabIndex}`).classList.add('active');
+            document.getElementById(`code-block-${tabIndex}`).classList.add('active');
+        }
+    </script>
+</body>
+</html>

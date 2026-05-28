@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "order-platform.fullname" . }}-payment-service
+  labels:
+    app: payment-service
+    {{- include "order-platform.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.paymentService.replicaCount }}
+  selector:
+    matchLabels:
+      app: payment-service
+  template:
+    metadata:
+      labels:
+        app: payment-service
+    spec:
+      containers:
+        - name: payment-service
+          image: "{{ .Values.paymentService.image.repository }}:{{ .Values.paymentService.image.tag }}"
+          imagePullPolicy: {{ .Values.paymentService.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: "Production"
+            - name: ConnectionStrings__PaymentDb
+              value: "Server=$(SQLSERVER_HOST),$(SQLSERVER_PORT);Database=PaymentDb;User Id=sa;Password=$(MSSQL_SA_PASSWORD);TrustServerCertificate=True;"
+            - name: Kafka__BootstrapServers
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: Otel__Endpoint
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: OTEL_ENDPOINT
+            - name: Jwt__Key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-secret
+                  key: JWT_KEY
+            - name: Jwt__Issuer
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: JWT_ISSUER
+            - name: Jwt__Audience
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: JWT_AUDIENCE
+            - name: SQLSERVER_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: SQLSERVER_HOST
+            - name: SQLSERVER_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-config
+                  key: SQLSERVER_PORT
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "order-platform.fullname" . }}-secret
+                  key: MSSQL_SA_PASSWORD
+            - name: PaymentSettings__FailureRatePercent
+              value: "20"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.paymentService.resources | nindent 12 }}
